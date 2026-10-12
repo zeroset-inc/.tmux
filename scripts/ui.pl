@@ -72,7 +72,11 @@ if ($mode eq 'tabs') {
 if ($mode eq 'menus') {
     my $bindings = capture('tmux', 'list-keys', '-T', 'root');
     my @menus = grep { /MouseDown3/ && /display-menu/ } split /\n/, $bindings;
-    for (@menus) { s/\bdisplay-menu\b(?:\s+-[OM]+\b)*/display-menu -O -M/g; }
+    for (@menus) {
+        s/\bdisplay-menu\b(?:\s+-[OM]+\b)*/display-menu -O -M/g;
+        s/Horizontal Split/Split right/g;
+        s/Vertical Split/Split down/g;
+    }
     my ($pane_menu) = grep { /-T root\s+M-MouseDown3Pane\s/ } @menus;
     if (defined $pane_menu) {
         @menus = grep { !/-T root\s+MouseDown3Pane\s/ } @menus;
@@ -116,7 +120,9 @@ if ($mode eq 'spaces') {
     my @items = ('+ New space', 'n',
                  q{run-shell -b '/usr/bin/perl "$HOME/.config/tmux/ui.pl" new-space #{q:client_name}'},
                  'Rename current space…', 'r',
-                 q{command-prompt -p 'Space name:' { rename-session '%1' }}, '');
+                 q{command-prompt -p 'Space name:' { rename-session '%1' }},
+                 'Use current directory as space home', 'h',
+                 q{attach-session -E -c '#{pane_current_path}'}, '');
     my $rows = capture('tmux', 'list-sessions', '-F',
                        '#{session_id}\t#{session_name}\t#{session_windows}');
     my $key = 1;

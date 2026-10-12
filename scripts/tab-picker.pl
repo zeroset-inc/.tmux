@@ -33,7 +33,7 @@ $SIG{WINCH} = sub { $redraw = 1 };
 sub go {
     my ($action) = @_;
     if ($action eq 'close') { exit; }
-    if ($action eq 'new') { system('tmux', 'new-window', '-t', "$session:"); exit; }
+    if ($action eq 'new') { system('tmux', 'new-window', '-t', "$session:", '-c', '#{session_path}'); exit; }
     if ($action eq 'previous') { $page-- if $page > 0; $selected = $page * $page_size; }
     elsif ($action eq 'next') { $page++ if $page < $last; $selected = $page * $page_size; }
     elsif ($action =~ /^\@\d+$/) { system('tmux', 'select-window', '-t', "$session:$action"); exit; }
