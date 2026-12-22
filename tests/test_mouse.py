@@ -73,6 +73,11 @@ class MouseTest(unittest.TestCase):
         os.write(self.master, f"\x1b[<{button};{x};{self.row}{suffix}".encode())
         self.pump(.02)
 
+    def click(self, count, x=3):
+        for _ in range(count):
+            self.mouse(x)
+            self.mouse(x, release=True)
+
     def drag(self, release_at):
         self.mouse(1)
         self.mouse(4, 32)
@@ -120,16 +125,77 @@ class MouseTest(unittest.TestCase):
         self.wait_for(lambda: self.clipboard.read_text() == LINE and not self.in_mode())
 
     def test_double_click_word(self):
-        for _ in range(2):
-            self.mouse(3)
-            self.mouse(3, release=True)
+        self.click(2)
         self.wait_for(lambda: self.clipboard.read_text() == "alpha" and not self.in_mode())
 
     def test_triple_click_line(self):
-        for _ in range(3):
-            self.mouse(3)
-            self.mouse(3, release=True)
+        self.click(3)
         self.wait_for(lambda: self.clipboard.read_text() == LINE and not self.in_mode())
+
+    def open_mode(self, keys, mode):
+        os.write(self.master, keys)
+        self.wait_for(lambda: self.tm("display", "-pt", "%0", "#{pane_mode}") == mode)
+
+    def open_viewer(self):
+        self.tm("bind", "?", "run-shell", "printf 'Header\\nVisible OUTPUT\\n'")
+        self.open_mode(b"\x02?", "view-mode")
+        self.assertIn("Visible OUTPUT", self.tm("capture-pane", "-pM", "-t", "%0"))
+
+    def test_double_click_in_viewer(self):
+        self.open_viewer()
+        self.click(2)
+        self.wait_for(lambda: self.clipboard.read_text() == "Visible" and not self.in_mode())
+
+    def test_triple_click_in_viewer(self):
+        self.tm("set", "-w", "mode-keys", "vi")
+        self.open_viewer()
+        self.click(3)
+        self.wait_for(lambda: self.clipboard.read_text() == "Visible OUTPUT\n" and not self.in_mode())
+
+    def test_session_chooser(self):
+        self.tm("new-session", "-d", "-s", "zsession", "exec sleep 30")
+        self.open_mode(b"\x02s", "tree-mode")
+        self.click(2, x=7)
+        self.wait_for(lambda: self.tm("list-clients", "-F", "#{session_name}") == "zsession")
+        self.assertEqual(self.clipboard.read_text(), "previous")
+
+    def test_buffer_chooser(self):
+        self.tm("set-buffer", "-b", "second", "TARGET BUFFER")
+        self.tm("set-buffer", "-b", "first", "UNWANTED BUFFER")
+        self.open_mode(b"\x02=", "buffer-mode")
+        self.click(2, x=7)
+        self.wait_for(lambda: "TARGET BUFFER" in self.tm("capture-pane", "-p", "-t", "%0"))
+        self.assertEqual(self.clipboard.read_text(), "previous")
+
+    def test_click_after_keyboard_line_selection(self):
+        self.tm("set", "-w", "mode-keys", "vi")
+        self.tm("copy-mode")
+        self.tm("send-keys", "-X", "-N", "2", "cursor-up")
+        os.write(self.master, b"V")
+        self.wait_for(lambda: self.tm("display", "-p", "#{selection_mode}") == "line")
+        self.assertEqual(self.tm("display", "-p", "#{selection_present}"), "1")
+        self.click(1)
+        self.pump(.4)
+        self.assertTrue(self.in_mode())
+        self.assertEqual(self.clipboard.read_text(), "previous")
+
+    def test_triple_click_then_drag(self):
+        self.click(2)
+        self.mouse(1)
+        self.mouse(4, 32)
+        self.mouse(6, 32)
+        self.assertEqual(self.clipboard.read_text(), "previous")
+        self.mouse(6, release=True)
+        self.wait_for(lambda: self.clipboard.read_text() == "alpha" and not self.in_mode())
+
+    def test_cancel_triple_click(self):
+        self.click(2)
+        self.mouse(3)
+        self.wait_for(lambda: self.tm("display", "-p", "#{selection_mode}") == "line")
+        os.write(self.master, b"\x1b")
+        self.wait_for(lambda: not self.in_mode())
+        self.mouse(3, release=True)
+        self.assertEqual(self.clipboard.read_text(), "previous")
 
     def test_wheel_without_history(self):
         self.mouse(4, 64)
